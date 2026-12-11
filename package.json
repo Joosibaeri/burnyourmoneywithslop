@@ -37,7 +37,7 @@
     "@electric-sql/pglite": "^0.5.16",
     "@eslint/js": "^10.0.1",
     "@opencode/client": "2.3.2",
-    "@opencode/plugin": "2.3.2",
+    "@opencode/plugin": "2.5.1",
     "@playwright/test": "^1.65.1",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",
