@@ -68,9 +68,20 @@ export interface ProfileRecord {
   created_at: string | null
 }
 
+export interface WrappedComparison {
+  userTokens: string
+  worldwideAverageTokens: string
+  worldwideTotalTokens: string
+  publicUsers: number
+  rank: number
+  percentile: number
+  hasPublicUsage: boolean
+}
+
 export interface WrappedData {
   profile: ProfileRecord
   stats: UsageAggregate
+  comparison: WrappedComparison | null
 }
 
 export function wrappedYearForDate(date = new Date()): number | null {
@@ -248,14 +259,32 @@ async function loadUsageForYear(supabase: SupabaseClient, userId: string, year: 
   }
 }
 
+async function loadWrappedComparison(supabase: SupabaseClient, userId: string, year: number): Promise<WrappedComparison | null> {
+  const { data, error } = await supabase.rpc('get_wrapped_worldwide_comparison', { p_user_id: userId, p_year: year })
+  if (error) {
+    // Older hosted databases can keep serving the existing Wrapped while their
+    // migrations are being deployed; the comparison card then explains this.
+    if (error.code === 'PGRST202' || error.code === '42883') return null
+    throw new Error(error.message)
+  }
+  const row = data?.[0]
+  return row ? {
+    userTokens: String(row.user_tokens), worldwideAverageTokens: String(row.worldwide_average_tokens),
+    worldwideTotalTokens: String(row.worldwide_total_tokens), publicUsers: Number(row.public_users),
+    rank: Number(row.rank), percentile: Number(row.percentile), hasPublicUsage: Boolean(row.has_public_usage),
+  } : null
+}
+
 export async function loadOwnWrapped(supabase: SupabaseClient, userId: string, year: number): Promise<WrappedData | null> {
   const { data, error } = await supabase.from('profiles')
     .select('id, github_login, display_name, avatar_url, stats_public, created_at')
     .eq('id', userId).maybeSingle()
   if (error) throw new Error(error.message)
   if (!data) return null
-  const usage = await loadUsageForYear(supabase, userId, year)
-  return { profile: data as ProfileRecord, stats: wrappedYearStats(usage, year) }
+  const [usage, comparison] = await Promise.all([
+    loadUsageForYear(supabase, userId, year), loadWrappedComparison(supabase, userId, year),
+  ])
+  return { profile: data as ProfileRecord, stats: wrappedYearStats(usage, year), comparison }
 }
 
 // Shared Wrapped links intentionally require public statistics, even if the
@@ -267,8 +296,10 @@ export async function loadPublicWrapped(supabase: SupabaseClient, username: stri
     .eq('github_login', username.toLowerCase()).eq('stats_public', true).maybeSingle()
   if (error) throw new Error(error.message)
   if (!data) return null
-  const usage = await loadUsageForYear(supabase, data.id, year)
-  return { profile: data as ProfileRecord, stats: wrappedYearStats(usage, year) }
+  const [usage, comparison] = await Promise.all([
+    loadUsageForYear(supabase, data.id, year), loadWrappedComparison(supabase, data.id, year),
+  ])
+  return { profile: data as ProfileRecord, stats: wrappedYearStats(usage, year), comparison }
 }
 
 export async function loadGroups(supabase: SupabaseClient, userId: string, groupId?: string): Promise<GroupData[]> {

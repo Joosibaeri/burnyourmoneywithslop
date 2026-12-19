@@ -102,6 +102,46 @@ async function rankingFixture(action: (client: PGlite) => Promise<void>) {
   } finally { await db.exec('rollback') }
 }
 
+describe('Wrapped worldwide comparisons', () => {
+  it('compares the subject only to public users and lets the owner compare private stats', async () => {
+    const own = await asUser(bob, client => client.query('select * from public.get_wrapped_worldwide_comparison($1,2026)', [bob]))
+    expect(own.rows[0]).toMatchObject({ user_tokens: '550', worldwide_total_tokens: '410', public_users: 1, rank: 1, has_public_usage: false })
+    expect(Number((own.rows[0] as { percentile: string }).percentile)).toBe(100)
+    const publicSubject = await asUser(null, client => client.query('select * from public.get_wrapped_worldwide_comparison($1,2026)', [alice]))
+    expect(publicSubject.rows[0]).toMatchObject({ user_tokens: '410', worldwide_total_tokens: '410', public_users: 1, rank: 1, has_public_usage: true })
+    expect(Number((publicSubject.rows[0] as { percentile: string }).percentile)).toBe(100)
+    const hiddenSubject = await asUser(null, client => client.query('select * from public.get_wrapped_worldwide_comparison($1,2026)', [bob]))
+    expect(hiddenSubject.rows).toEqual([])
+  })
+
+  it('excludes private usage from the cohort and counts public users with recorded usage only', async () => {
+    const id = '00000000-0000-0000-0000-000000000010'
+    await db.exec('begin')
+    try {
+      await db.query('insert into auth.users (id,raw_user_meta_data) values ($1,$2::jsonb)', [id, JSON.stringify({ user_name: 'wrapped-peer' })])
+      await db.query("insert into public.usage_events (user_id,tool,event_type,event_id,input_tokens,occurred_at) values ($1,'codex','model_request',repeat('e',64),410,'2026-06-01Z')", [id])
+      const result = await asUser(null, client => client.query('select * from public.get_wrapped_worldwide_comparison($1,2026)', [alice]))
+      expect(result.rows[0]).toMatchObject({ user_tokens: '410', worldwide_total_tokens: '820', public_users: 2, rank: 1, has_public_usage: true })
+      expect(Number((result.rows[0] as { percentile: string }).percentile)).toBe(100)
+      const privateViewer = await asUser(stranger, client => client.query('select * from public.get_wrapped_worldwide_comparison($1,2026)', [bob]))
+      expect(privateViewer.rows).toEqual([])
+    } finally {
+      await db.exec('rollback')
+    }
+  })
+
+  it('checks function security and rejects invalid years', async () => {
+    const info = await db.query<{ prosecdef: boolean }>("select prosecdef from pg_proc where oid='public.get_wrapped_worldwide_comparison(uuid,integer)'::regprocedure")
+    expect(info.rows[0].prosecdef).toBe(false)
+    const privileges = await db.query<{ anon_execute: boolean; authenticated_execute: boolean; public_execute: boolean }>(`select
+      has_function_privilege('anon', 'public.get_wrapped_worldwide_comparison(uuid,integer)', 'execute') as anon_execute,
+      has_function_privilege('authenticated', 'public.get_wrapped_worldwide_comparison(uuid,integer)', 'execute') as authenticated_execute,
+      has_function_privilege('public', 'public.get_wrapped_worldwide_comparison(uuid,integer)', 'execute') as public_execute`)
+    expect(privileges.rows[0]).toEqual({ anon_execute: true, authenticated_execute: true, public_execute: false })
+    await expect(asUser(null, client => client.query('select * from public.get_wrapped_worldwide_comparison($1,1999)', [alice]))).rejects.toThrow(/Invalid Wrapped comparison/)
+  })
+})
+
 describe('exact token aggregates and public-only global ranking', () => {
   it('returns exact category strings while retaining every original aggregate column', async () => {
     const result = await asUser(null, client => client.query("select * from public.monthly_usage_summary where user_id=$1 and tool='codex'", [alice]))

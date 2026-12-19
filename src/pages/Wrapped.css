@@ -167,6 +167,11 @@
 .wrapped-money-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 34px; }
 .wrapped-money-grid > div { display: flex; flex-direction: column; gap: 12px; padding: 20px; border: 1px solid #ffffff16; border-radius: 14px; background: #0002; }
 .wrapped-money-grid span { color: var(--fg-muted); font-size: .85rem; }
+
+.wrapped-world-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 30px; }
+.wrapped-world-stats > div { display: flex; flex-direction: column; gap: 8px; padding: 18px; border: 1px solid #ffffff16; border-radius: 14px; background: #0002; }
+.wrapped-world-stats strong { color: var(--accent); font-size: clamp(1.15rem, 3vw, 1.8rem); overflow-wrap: anywhere; }
+.wrapped-world-stats span { color: var(--fg-muted); font-size: .82rem; }
 .wrapped-money-grid strong { font-size: clamp(1.5rem, 4vw, 2.4rem); font-variant-numeric: tabular-nums; }
 
 .wrapped-finale-stamp { display: inline-flex; align-items: center; gap: 10px; margin-top: 32px; padding: 12px 16px; border: 1px solid #facc1550; border-radius: 999px; color: var(--accent); font: 600 .8rem 'JetBrains Mono', monospace; letter-spacing: .08em; }
@@ -186,8 +191,8 @@
   .wrapped-story { min-height: min(75vh, 720px); border-radius: 18px; padding: 26px 22px; }
   .wrapped-nav { margin-top: 28px; }
   .wrapped-share-actions { flex-direction: column; align-items: flex-end; }
-  .wrapped-money-grid { grid-template-columns: 1fr; }
-  .wrapped-money-grid > div { padding: 14px; }
+  .wrapped-money-grid, .wrapped-world-stats { grid-template-columns: 1fr; }
+  .wrapped-money-grid > div, .wrapped-world-stats > div { padding: 14px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

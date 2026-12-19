@@ -23,6 +23,7 @@ function demoWrappedData(username: string, year: number): WrappedData {
   return {
     profile: { id: 'demo', github_login: username, display_name: 'Demo User', avatar_url: '', stats_public: true, created_at: null },
     stats: wrappedYearStats(usage, year),
+    comparison: { userTokens: '47800000', worldwideAverageTokens: '62300000', worldwideTotalTokens: '4984000000', publicUsers: 80, rank: 34, percentile: 58, hasPublicUsage: true },
   }
 }
 
@@ -122,6 +123,7 @@ function makeSlides(data: WrappedData, year: number) {
   const months = stats.monthlyData
   const busiestMonth = months.reduce<(typeof months)[number] | undefined>((best, month) => !best || tokenValue(month.tokenTotals, 'total') > tokenValue(best.tokenTotals, 'total') ? month : best, undefined)
   const tool = stats.toolBreakdown.reduce<(typeof stats.toolBreakdown)[number] | undefined>((best, current) => !best || tokenValue(current.tokenTotals, 'total') > tokenValue(best.tokenTotals, 'total') ? current : best, undefined)
+  const comparison = data.comparison
   const monthName = (month: string) => new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' })
   const recordedDays = months.filter(month => tokenValue(month.tokenTotals, 'total') > 0n).length
   const hasUsage = tokenTotal > 0n
@@ -132,8 +134,26 @@ function makeSlides(data: WrappedData, year: number) {
     { title: 'Peak month', content: <><p className="wrapped-eyebrow"><CalendarDays size={16} /> YOUR PEAK MONTH</p><h2 className="wrapped-title wrapped-title-compact">{busiestMonth && hasUsage ? monthName(busiestMonth.month) : 'A fresh start'}</h2><p className="wrapped-big-number">{formatTokenCount(busiestMonth ? tokenValue(busiestMonth.tokenTotals, 'total') : 0n)}</p><p className="wrapped-copy">tokens in your biggest month{busiestMonth && hasUsage ? `, out of ${recordedDays} active ${recordedDays === 1 ? 'month' : 'months'}.` : '.'}</p><MonthBars months={months} max={monthlyMax} /></> },
     { title: 'Your tools', content: <><p className="wrapped-eyebrow"><Trophy size={16} /> YOUR GO-TO TOOL</p><h2 className="wrapped-title wrapped-title-compact">{tool?.name ?? 'No tool yet'}</h2><p className="wrapped-big-number">{formatTokenCount(tool ? tokenValue(tool.tokenTotals, 'total') : 0n)}</p><p className="wrapped-copy">tokens through {tool?.name ?? 'your coding tools'}.</p><div className="wrapped-tool-list">{stats.toolBreakdown.slice().sort((a, b) => tokenValue(b.tokenTotals, 'total') > tokenValue(a.tokenTotals, 'total') ? 1 : -1).map(item => <div className="wrapped-tool-row" key={item.name}><span><i style={{ background: item.color }} />{item.name}</span><strong>{formatTokenCount(tokenValue(item.tokenTotals, 'total'))}</strong></div>)}</div></> },
     { title: 'The bill', content: <><p className="wrapped-eyebrow">THE MONEY SIDE</p><h2 className="wrapped-title wrapped-title-compact">You showed up.</h2><div className="wrapped-money-grid"><div><span>Recorded subscriptions</span><strong>{formatCurrencyPrecise(stats.totalSpent)}</strong></div><div><span>Estimated model cost</span><strong>{formatCurrencyPrecise(stats.totalEstimated)}</strong></div></div><p className="wrapped-copy">Subscription spending is based on your recorded plans. Model cost is an estimate—not an extra invoice.</p>{stats.unknownCostEvents > 0 && <p className="wrapped-footnote">{stats.unknownCostEvents.toLocaleString()} requests had unavailable model pricing, so estimates are partial.</p>}</> },
+    { title: 'Worldwide', content: <WorldwideComparison comparison={comparison} userTokens={tokenTotal} /> },
     { title: 'Finale', content: <><p className="wrapped-eyebrow">THAT’S A WRAP</p><h2 className="wrapped-title">Same time next year?</h2><p className="wrapped-copy">Your {year} recap: <strong>{formatTokenCount(tokenTotal)} tokens</strong>, {recordedDays} active {recordedDays === 1 ? 'month' : 'months'}, and {formatCurrencyPrecise(stats.totalSpent)} in recorded subscriptions.</p><div className="wrapped-finale-stamp"><Flame size={28} /> {year} · TOKEN ROASTER</div><p className="wrapped-footnote">Only aggregate usage is shown. No prompts, code, or session details.</p></> },
   ]
+}
+
+function WorldwideComparison({ comparison, userTokens }: { comparison: WrappedData['comparison']; userTokens: bigint }) {
+  if (!comparison) return <><p className="wrapped-eyebrow"><Trophy size={16} /> WORLDWIDE COMPARISON</p><h2 className="wrapped-title wrapped-title-compact">Your global snapshot.</h2><p className="wrapped-copy">Worldwide comparison is temporarily unavailable. Your personal year recap is still complete.</p></>
+  const aboveAverage = userTokens >= BigInt(comparison.worldwideAverageTokens)
+  const cohortCount = comparison.publicUsers + (comparison.hasPublicUsage ? 0 : 1)
+  return <>
+    <p className="wrapped-eyebrow"><Trophy size={16} /> WORLDWIDE COMPARISON</p>
+    <h2 className="wrapped-title wrapped-title-compact">You’re in the mix.</h2>
+    <p className="wrapped-big-number">#{comparison.rank.toLocaleString()}</p>
+    <p className="wrapped-copy">of {cohortCount.toLocaleString()} profiles in the yearly comparison cohort.</p>
+    <div className="wrapped-world-stats">
+      <div><strong>{formatTokenCount(BigInt(comparison.worldwideAverageTokens))}</strong><span>average tokens per public user</span></div>
+      <div><strong>{aboveAverage ? 'Above' : 'Below'} average</strong><span>{aboveAverage ? 'You out-tokened the cohort average.' : 'A little below the cohort average.'}</span></div>
+    </div>
+    <p className="wrapped-footnote">Everyone else counted here has public statistics and recorded usage. Your own usage is included even when your statistics are private; no other private user’s usage is counted.</p>
+  </>
 }
 
 function TokenSparkline({ months, max }: { months: WrappedData['stats']['monthlyData']; max: bigint }) {
