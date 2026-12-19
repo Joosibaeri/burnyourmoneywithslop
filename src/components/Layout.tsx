@@ -264,7 +264,7 @@ export function Layout({ children }: { children?: ReactNode }) {
           gap: 16,
         }}>
           <p style={{ color: 'var(--fg-subtle)', fontSize: '0.875rem' }}>
-            How Much Money Did You Already Burned With Slop — Compare AI coding usage with friends
+            Coding this cost me more than 150€ - hope you don't burn more...
           </p>
           <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
             <a
