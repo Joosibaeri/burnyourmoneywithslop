@@ -68,6 +68,36 @@ export interface ProfileRecord {
   created_at: string | null
 }
 
+export interface WrappedData {
+  profile: ProfileRecord
+  stats: UsageAggregate
+}
+
+export function wrappedYearForDate(date = new Date()): number | null {
+  const month = date.getUTCMonth()
+  if (month === 11) return date.getUTCFullYear()
+  if (month === 0) return date.getUTCFullYear() - 1
+  return null
+}
+
+export function wrappedYearStats(rows: UsageSummary[], year: number): UsageAggregate {
+  const filtered = rows.filter(row => row.month.startsWith(`${year}-`))
+  const summary = aggregateUsage(filtered)
+  const months = new Map(summary.monthlyData.map(month => [month.month, month]))
+  return {
+    ...summary,
+    monthlyData: Array.from({ length: 12 }, (_, index) => {
+      const key = `${year}-${String(index + 1).padStart(2, '0')}`
+      return months.get(key) ?? emptyMonthlyUsage(key)
+    }),
+  }
+}
+
+export function validWrappedYear(year: number, now = new Date()): boolean {
+  const latestWrappedYear = wrappedYearForDate(now) ?? now.getUTCFullYear()
+  return Number.isInteger(year) && year >= 2000 && year <= latestWrappedYear
+}
+
 export interface MonthlyUsage {
   month: string
   spent: number
@@ -203,6 +233,42 @@ export async function loadUsage(supabase: SupabaseClient, userIds: string[]): Pr
     rows.push(...(data ?? []))
     if (!data || data.length < 1000) return rows
   }
+}
+
+async function loadUsageForYear(supabase: SupabaseClient, userId: string, year: number): Promise<UsageSummary[]> {
+  const rows: UsageSummary[] = []
+  const start = `${year}-01-01T00:00:00.000Z`
+  const end = `${year + 1}-01-01T00:00:00.000Z`
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await supabase.from('monthly_usage_summary').select('*')
+      .eq('user_id', userId).gte('month', start).lt('month', end).order('month').order('tool').range(offset, offset + 999)
+    if (error) throw new Error(error.message)
+    rows.push(...(data ?? []))
+    if (!data || data.length < 1000) return rows
+  }
+}
+
+export async function loadOwnWrapped(supabase: SupabaseClient, userId: string, year: number): Promise<WrappedData | null> {
+  const { data, error } = await supabase.from('profiles')
+    .select('id, github_login, display_name, avatar_url, stats_public, created_at')
+    .eq('id', userId).maybeSingle()
+  if (error) throw new Error(error.message)
+  if (!data) return null
+  const usage = await loadUsageForYear(supabase, userId, year)
+  return { profile: data as ProfileRecord, stats: wrappedYearStats(usage, year) }
+}
+
+// Shared Wrapped links intentionally require public statistics, even if the
+// visitor happens to belong to one of the user's private groups.
+export async function loadPublicWrapped(supabase: SupabaseClient, username: string, year: number): Promise<WrappedData | null> {
+  if (!/^[a-z\d][a-z\d-]{0,38}$/i.test(username)) return null
+  const { data, error } = await supabase.from('profiles')
+    .select('id, github_login, display_name, avatar_url, stats_public, created_at')
+    .eq('github_login', username.toLowerCase()).eq('stats_public', true).maybeSingle()
+  if (error) throw new Error(error.message)
+  if (!data) return null
+  const usage = await loadUsageForYear(supabase, data.id, year)
+  return { profile: data as ProfileRecord, stats: wrappedYearStats(usage, year) }
 }
 
 export async function loadGroups(supabase: SupabaseClient, userId: string, groupId?: string): Promise<GroupData[]> {

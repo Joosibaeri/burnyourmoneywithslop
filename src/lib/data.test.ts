@@ -1,9 +1,64 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { aggregateUsage, comparisonStatsForMonth, customSubscriptionError, dashboardStats, emptyMonthlyUsage, loadGlobalRanking, recentUsageMonths, saveCustomSubscription, type CustomSubscriptionRecord, type UsageSummary } from './data'
+import { aggregateUsage, comparisonStatsForMonth, customSubscriptionError, dashboardStats, emptyMonthlyUsage, loadGlobalRanking, recentUsageMonths, saveCustomSubscription, loadPublicWrapped, validWrappedYear, wrappedYearForDate, wrappedYearStats, type CustomSubscriptionRecord, type UsageSummary } from './data'
 import { tokenValue } from './tokens'
 
 const row = (user_id: string, tool: string, cost: number, month = '2026-11-01T00:00:00Z'): UsageSummary => ({ user_id, tool, month, real_cost_usd: cost, total_tokens: 100, total_tokens_exact: '100', input_tokens: '60', output_tokens: '20', reasoning_tokens: '5', cache_read_tokens: '10', cache_write_tokens: '5', total_estimated_cost: 1, unknown_cost_events: 1 })
+describe('yearly Wrapped data', () => {
+  it('offers the current year in December and the previous year through January only', () => {
+    expect(wrappedYearForDate(new Date('2026-12-01T00:00:00Z'))).toBe(2026)
+    expect(wrappedYearForDate(new Date('2026-12-31T23:59:59Z'))).toBe(2026)
+    expect(wrappedYearForDate(new Date('2027-01-31T23:59:59Z'))).toBe(2026)
+    expect(wrappedYearForDate(new Date('2027-02-01T00:00:00Z'))).toBeNull()
+  })
+  it('validates years and fills an exact 12-month UTC history with zero months', () => {
+    expect(validWrappedYear(2026, new Date('2027-01-01Z'))).toBe(true)
+    expect(validWrappedYear(2028, new Date('2027-01-01Z'))).toBe(false)
+    expect(validWrappedYear(1999, new Date('2027-01-01Z'))).toBe(false)
+    const rows = [row('alice', 'codex', 20, '2026-02-01T00:00:00Z'), row('alice', 'codex', 40, '2025-12-01T00:00:00Z')]
+    const wrapped = wrappedYearStats(rows, 2026)
+    expect(wrapped.monthlyData).toHaveLength(12)
+    expect(wrapped.monthlyData[0]).toEqual(emptyMonthlyUsage('2026-01'))
+    expect(wrapped.monthlyData[1].tokenTotals.input).toBe(60n)
+    expect(wrapped.totalSpent).toBe(20)
+    expect(wrapped.totalTokens).toBe(100)
+  })
+})
+
+describe('public Wrapped visibility', () => {
+  it('looks up only public profiles by their username before loading aggregate rows', async () => {
+    const query = { select: vi.fn(), eq: vi.fn(), maybeSingle: vi.fn() }
+    query.select.mockReturnValue(query)
+    query.eq.mockReturnValue(query)
+    query.maybeSingle.mockResolvedValue({ data: { id: 'alice', github_login: 'alice', stats_public: true }, error: null })
+    const rowsQuery = { select: vi.fn(), eq: vi.fn(), gte: vi.fn(), lt: vi.fn(), order: vi.fn(), range: vi.fn() }
+    rowsQuery.select.mockReturnValue(rowsQuery)
+    rowsQuery.eq.mockReturnValue(rowsQuery)
+    rowsQuery.gte.mockReturnValue(rowsQuery)
+    rowsQuery.lt.mockReturnValue(rowsQuery)
+    rowsQuery.order.mockReturnValue(rowsQuery)
+    rowsQuery.range.mockResolvedValue({ data: [], error: null })
+    const from = vi.fn().mockReturnValueOnce(query).mockReturnValueOnce(rowsQuery)
+    const wrapped = await loadPublicWrapped({ from } as unknown as SupabaseClient, 'Alice', 2026)
+    expect(from).toHaveBeenNthCalledWith(1, 'profiles')
+    expect(query.eq).toHaveBeenNthCalledWith(1, 'github_login', 'alice')
+    expect(query.eq).toHaveBeenNthCalledWith(2, 'stats_public', true)
+    expect(wrapped?.stats.monthlyData).toHaveLength(12)
+  })
+
+  it('does not fetch aggregates for a private profile or invalid username', async () => {
+    const query = { select: vi.fn(), eq: vi.fn(), maybeSingle: vi.fn() }
+    query.select.mockReturnValue(query)
+    query.eq.mockReturnValue(query)
+    query.maybeSingle.mockResolvedValue({ data: null, error: null })
+    const from = vi.fn().mockReturnValue(query)
+    expect(await loadPublicWrapped({ from } as unknown as SupabaseClient, 'alice', 2026)).toBeNull()
+    expect(from).toHaveBeenCalledTimes(1)
+    expect(await loadPublicWrapped({ from } as unknown as SupabaseClient, 'not/valid', 2026)).toBeNull()
+    expect(from).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('UTC usage and shared billing aggregation', () => {
   it('counts subscriptions once per user/month, but sums different friends independently', () => {
     const summary = aggregateUsage([row('alice', 'codex', 20), row('alice', 'opencode', 20), row('bob', 'cursor', 30)])

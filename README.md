@@ -88,6 +88,12 @@ The Session panel's expiry is the short-lived **Supabase access token**, not the
 
 The catalogue includes Claude Pro/Max, ChatGPT allowance tiers, current and legacy Cursor plans, and OpenCode's free client, Go, Go Plus and Go Teams. A free client does **not** mean its paid API usage is free. Prices were checked on **2026-11-18**; provider limits and prices can change.
 
+## Yearly Slop Wrapped
+
+Each December and January, signing in opens a short animated, click-through recap of the previous/current calendar year. It covers exact reported token totals and monthly trend, peak month, tool breakdown, recorded subscription spending and separate model-cost estimates. You can revisit it from the dashboard while the recap is in season; older years remain available at `/wrapped/<year>` while signed in.
+
+At the end, public-statistics users can copy/share a public link (`/wrapped/<year>/<github-username>`). Shared links show only aggregate statistics and work without sign-in; they stop working if the owner disables public statistics. Private stats remain owner-only and cannot be shared publicly. The Wrapped uses UTC calendar months and no prompts, code, or session details.
+
 ## Token filters and rankings
 
 - **In + Out** is the default comparison on the dashboard, groups/group previews and global ranking. Cached tokens stay excluded; other metrics remain selectable and linked ranking filters are preserved.

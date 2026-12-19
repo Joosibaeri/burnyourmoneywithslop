@@ -8,10 +8,10 @@ import { TokenStats, TokenDefinitions } from '@/components/TokenStats'
 import { TokenFilter } from '@/components/UsageControls'
 import { TokenHistoryChart } from '@/components/TokenHistoryChart'
 import { GlobalRankingPanel } from '@/components/GlobalRankingPanel'
-import { Plus, TrendingUp, DollarSign, Activity, ArrowUpRight, User, Globe } from 'lucide-react'
+import { Plus, TrendingUp, DollarSign, Activity, ArrowUpRight, User, Globe, Sparkles } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { formatCurrencyPrecise as formatCurrency, getMockStats, getMockMonthlyData } from '@/lib/utils'
-import { aggregateUsage, dashboardStats, emptyStats, githubLogin, loadCustomSubscriptions, loadSubscriptions, loadUsage, recentUsageMonths, type DisplaySubscription, type ToolUsage } from '@/lib/data'
+import { aggregateUsage, dashboardStats, emptyStats, githubLogin, loadCustomSubscriptions, loadSubscriptions, loadUsage, recentUsageMonths, wrappedYearForDate, type DisplaySubscription, type ToolUsage } from '@/lib/data'
 import { DEFAULT_TOKEN_METRIC, emptyTokenTotals, formatTokenCount, TOKEN_METRICS, tokenMetricInfo, tokenRatio, tokenValue, type TokenMetric } from '@/lib/tokens'
 import { useAsyncData } from '@/hooks/useAsyncData'
 
@@ -22,6 +22,7 @@ export function Dashboard() {
   const userId = user?.id
   const [selectedPeriod, setSelectedPeriod] = useState<'month' | 'quarter' | 'year'>('month')
   const [tokenMetric, setTokenMetric] = useState<TokenMetric>(DEFAULT_TOKEN_METRIC)
+  const wrappedYear = wrappedYearForDate()
 
   const load = useCallback(async () => {
     if (!userId) throw new Error('Sign in to load usage.')
@@ -56,6 +57,18 @@ export function Dashboard() {
           Here's your AI coding cost overview
         </p>
       </div>
+
+      {wrappedYear !== null && (
+        <Card style={{ marginBottom: 24, borderColor: 'var(--accent)', background: 'linear-gradient(120deg, var(--accent-bg), var(--bg-card))' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16 }}>
+            <div>
+              <CardTitle><Sparkles size={20} style={{ verticalAlign: 'middle', marginRight: 8, color: 'var(--accent)' }} />Your {wrappedYear} is ready</CardTitle>
+              <CardDescription>Take a quick animated look back at your year in tokens, tools and spending.</CardDescription>
+            </div>
+            <Button onClick={() => navigate(`/wrapped/${wrappedYear}`)}>Open your Wrapped</Button>
+          </div>
+        </Card>
+      )}
 
       {!isDemoMode && stats.totalTokens === 0 && <p style={{ marginBottom: 24, color: 'var(--fg-muted)' }}>No usage recorded this month. <Link to="/settings?tab=subscriptions">Choose your subscriptions</Link> and <Link to="/settings?tab=plugins">install a tool collector</Link> to get started.</p>}
       {!!stats.unknownCostEvents && <p style={{ marginBottom: 24, color: 'var(--fg-muted)' }}>Cost data is incomplete: {stats.unknownCostEvents} requests have missing or hidden pricing. Unavailable pricing is not free usage.</p>}
